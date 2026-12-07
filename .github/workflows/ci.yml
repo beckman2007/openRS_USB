@@ -32,6 +32,14 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
+      # Fork (OBDLink EX): the APK is uploaded as soon as it is built, so a failing test later in the job doesn't hold it back
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: openRS-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
       - name: Run unit tests
         id: unit-tests
         # --continue: a failing variant doesn't stop the other one, so both report sets exist (the step still fails)
@@ -88,12 +96,6 @@ jobs:
           bash scripts/test-start-emulator.sh
           bash scripts/test-nightly-publish.sh
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: openRS-debug
-          path: android/app/build/outputs/apk/debug/*.apk
-          retention-days: 14
 
   lint:
     name: Lint
