@@ -1340,7 +1340,11 @@ internal val LINK_PILL_TEXT = 11.sp
 internal const val LINK_TYPE_LONGEST = "WiFi"
 
 /** The connection type on the link pill (#787): the app connects over Wi-Fi or Bluetooth LE, whichever adapter. */
-internal fun linkTransport(connectionMethod: String): String = if (connectionMethod == "BLUETOOTH") "BT" else "WiFi"
+internal fun linkTransport(connectionMethod: String): String = when (connectionMethod) {
+    "BLUETOOTH" -> "BT"
+    "USB"       -> "USB"
+    else        -> "WiFi"
+}
 
 /**
  * The header link pill's text (#787). [type] joins LIVE, CONN and RCN only: OFF has no link, UPD (an app update

@@ -193,7 +193,7 @@ import kotlinx.coroutines.launch
                 MonoLabel(FirmwareStartupRestore.WARNING, 11.sp, Warn, letterSpacing = 0.2.sp)
             }
             Spacer(Modifier.height(4.dp))
-            val via = if (prefs.connectionMethod == "BLUETOOTH") "Bluetooth" else "Wi-Fi"
+            val via = when (prefs.connectionMethod) { "BLUETOOTH" -> "Bluetooth"; "USB" -> "USB"; else -> "Wi-Fi" }
             val port = devStatus?.takeIf { it.obdPortVoltage > 0 }?.let { " · OBD port %.1f V".format(it.obdPortVoltage) } ?: ""
             UIText("Set to $via$port", 12.sp, Dim)
         }

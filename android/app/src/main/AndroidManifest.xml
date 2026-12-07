@@ -28,6 +28,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
+    <!-- USB OTG for an OBDLink EX (STN chip). Optional: phones without USB host still install the app -->
+    <uses-feature android:name="android.hardware.usb.host"
+        android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le"
         android:required="false" />
 
@@ -49,11 +52,19 @@
 
         <activity
             android:name=".ui.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Plugging in an OBDLink offers to open the app; "always" grants USB access once for good -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_device_filter" />
         </activity>
 
         <service

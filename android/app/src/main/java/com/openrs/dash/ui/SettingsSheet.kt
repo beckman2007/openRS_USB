@@ -600,11 +600,11 @@ fun SettingsDialog(
                     help = CONNECTION_METHOD_HELP,
                 ) {
                     SettingsPicker(
-                        options = listOf("WiFi", "Bluetooth"),
+                        options = listOf("WiFi", "Bluetooth", "USB"),
                         fill = true,
-                        selected = if (connectionMethod == "BLUETOOTH") "Bluetooth" else "WiFi",
+                        selected = when (connectionMethod) { "BLUETOOTH" -> "Bluetooth"; "USB" -> "USB"; else -> "WiFi" },
                         onSelect = { selected ->
-                            connectionMethod = if (selected == "Bluetooth") "BLUETOOTH" else "WIFI"
+                            connectionMethod = when (selected) { "Bluetooth" -> "BLUETOOTH"; "USB" -> "USB"; else -> "WIFI" }
                             error = null
                         },
                     )
@@ -613,10 +613,19 @@ fun SettingsDialog(
         },
         NavSection(
             SettingsCategory.CONNECTION,
-            if (connectionMethod == "BLUETOOTH") "BLUETOOTH DEVICE" else "WIFI",
+            when (connectionMethod) { "BLUETOOTH" -> "BLUETOOTH DEVICE"; "USB" -> "USB (OBDLINK)"; else -> "WIFI" },
             listOf("ble", "bluetooth", "pair", "scan", "wifi", "host", "ip", "port", "address"),
         ) {
-            if (connectionMethod == "BLUETOOTH") {
+            if (connectionMethod == "USB") {
+                SettingsSection("USB (OBDLINK)") {
+                    SettingsNote(
+                        "For an OBDLink EX or another STN-chip adapter on a USB OTG cable. Plug it in and allow USB " +
+                            "access when Android asks; the app connects on its own when it is plugged in. Live data and " +
+                            "module polling work as with a MeatPi; the drive mode, Launch Control, ESC and start-stop " +
+                            "controls need the openRS_ firmware and stay locked."
+                    )
+                }
+            } else if (connectionMethod == "BLUETOOTH") {
                 val staged = bleDraft.staged
                 SettingsSection("BLUETOOTH DEVICE") {
                     if (staged != null) {
@@ -2224,5 +2233,5 @@ private fun AboutArtCard() {
  * the phone and its settings, and the app does not decide it (#752; `.claude/rules/connection-link.md`, "The adapter
  * network (#324)": with mobile data on, Android keeps a validated mobile network as the default).
  */
-internal const val CONNECTION_METHOD_HELP = "Both adapters support both transports. Bluetooth lets the phone " +
-    "stay on normal WiFi for internet."
+internal const val CONNECTION_METHOD_HELP = "Both MeatPi adapters support WiFi and Bluetooth. Bluetooth lets the phone " +
+    "stay on normal WiFi for internet. USB is for an OBDLink EX (STN chip) on an OTG cable."

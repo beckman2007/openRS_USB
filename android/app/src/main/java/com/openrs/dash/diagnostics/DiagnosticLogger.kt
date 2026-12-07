@@ -1191,5 +1191,6 @@ sealed interface AdapterStatusRecord {
     companion object {
         const val NO_REQUEST = "no status request in this session"
         const val BLUETOOTH = "Bluetooth session — the adapter status page (/check_status) is read over Wi-Fi only"
+        const val USB = "USB session (OBDLink) — the adapter has no status page"
     }
 }

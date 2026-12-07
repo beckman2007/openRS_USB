@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OBDLink EX: FTDI USB serial (vendor 0x0403 = 1027). Any FTDI device matches; the app checks for an STN chip on connect. -->
+<resources>
+    <usb-device vendor-id="1027" />
+</resources>

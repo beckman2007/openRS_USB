@@ -147,7 +147,7 @@ object AppSettings {
 
     // ── Connection method ────────────────────────────────────────────────────
     const val KEY_CONNECTION_METHOD     = "connection_method"
-    const val DEFAULT_CONNECTION_METHOD = "WIFI"   // "WIFI" | "BLUETOOTH"
+    const val DEFAULT_CONNECTION_METHOD = "WIFI"   // "WIFI" | "BLUETOOTH" | "USB" (OBDLink / STN)
 
     // ── BLE device ──────────────────────────────────────────────────────────
     const val KEY_BLE_DEVICE_ADDRESS = "ble_device_address"

@@ -79,7 +79,7 @@ class CanDataService : Service() {
             scope = scope,
             clock = { android.os.SystemClock.elapsedRealtime() },
             probe = { net -> probeAdapter(net) },
-            mayProbe = { !isBluetooth() && connectionJob?.isActive != true && !link.manualConnectRequired &&
+            mayProbe = { isWifi() && connectionJob?.isActive != true && !link.manualConnectRequired &&
                 !DemoMode.isActive && !DemoMode.launchRequested },
             onFound = { net, transport, lines -> startOnAdapterNetwork(net, transport, lines) },
             log = { type, message -> DiagnosticLogger.event(type, message) },
@@ -129,7 +129,9 @@ class CanDataService : Service() {
 
         val conn = SlcanConnection(
             transportFactory = {
-                if (connMethod == "BLUETOOTH") {
+                if (connMethod == "USB") {
+                    com.openrs.dash.can.ObdLinkUsbTransport(this)
+                } else if (connMethod == "BLUETOOTH") {
                     val mac = s.getBleDeviceAddress(this)
                         ?: throw RuntimeException("No BLE device saved")
                     val name = s.getBleDeviceName(this) ?: "WiCAN"
@@ -152,7 +154,8 @@ class CanDataService : Service() {
         // Create the appropriate firmware command sender
         // Every command goes through the event log's wrapper (#252): no caller reaches the adapter around it
         adapterFirmwareApi = com.openrs.dash.can.LoggedCommandSender(
-            if (connMethod == "BLUETOOTH") BleFirmwareApi(conn) else WiFiFirmwareApi(this, host))
+            // USB: the firmware lines go to the transport, which ignores them (OBDLink has no openRS_ firmware)
+            if (connMethod == "BLUETOOTH" || connMethod == "USB") BleFirmwareApi(conn) else WiFiFirmwareApi(this, host))
 
         return conn
     }
@@ -271,6 +274,7 @@ class CanDataService : Service() {
         if (UserPrefsStore.ensureLoaded(this)) com.openrs.dash.ui.StartupTrace.mark("settings loaded by CanDataService (no activity)")
         registerWifiCallback()
         registerBluetoothCallback()
+        registerUsbCallback()
         // Recording start / pause / resume / stop changes the notification text and whether Cancel is offered (#212)
         scope.launch {
             recorder().driveState
@@ -339,6 +343,8 @@ class CanDataService : Service() {
     override fun onDestroy() {
         unregisterWifiCallback()
         unregisterBluetoothCallback()
+        usbReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        usbReceiver = null
         finder.stopAll()
         link.transition {
             stopConnection(LinkStopReason.SERVICE_DESTROYED)   // flush sessionEnd() before scope is torn down
@@ -356,6 +362,11 @@ class CanDataService : Service() {
 
     private fun isBluetooth(): Boolean =
         AppSettings.getConnectionMethod(this) == "BLUETOOTH"
+
+    private fun isUsb(): Boolean = AppSettings.getConnectionMethod(this) == "USB"
+
+    /** Wi-Fi is the method that probes networks; Bluetooth and USB connect to their own device. */
+    private fun isWifi(): Boolean = !isBluetooth() && !isUsb()
 
     private fun isBluetoothEnabled(): Boolean {
         val btManager = getSystemService(BluetoothManager::class.java) ?: return false
@@ -375,7 +386,11 @@ class CanDataService : Service() {
 
     /** True if the selected transport is ready (a Wi-Fi network joined, or Bluetooth enabled). */
     private fun isTransportReady(): Boolean =
-        if (isBluetooth()) isBluetoothEnabled() else wifiNetworks().isNotEmpty()
+        when {
+            isBluetooth() -> isBluetoothEnabled()
+            isUsb()       -> com.openrs.dash.can.ObdLinkUsbTransport.isAttached(this)
+            else          -> wifiNetworks().isNotEmpty()
+        }
 
     /** A transport for the saved Wi-Fi adapter, its sockets and name lookup bound to [network] (#324). */
     private fun wifiTransport(network: Network?): SlcanTransport {
@@ -422,7 +437,7 @@ class CanDataService : Service() {
      * ready once any Wi-Fi network is joined; whether it is an adapter network is the probe's question.
      */
     private fun logTransportRefused(origin: String) {
-        val reason = if (isBluetooth()) "Bluetooth is off" else "no Wi-Fi network"
+        val reason = when { isBluetooth() -> "Bluetooth is off"; isUsb() -> "no OBDLink plugged in"; else -> "no Wi-Fi network" }
         DiagnosticLogger.event(DiagnosticLogger.EVENT_LINK_START_REFUSED, "not started ($origin): $reason")
     }
 
@@ -434,7 +449,7 @@ class CanDataService : Service() {
             // The network it reports is the one probed: never the default network, and no synchronous ConnectivityManager
             // call here (#324). A network that is not an adapter network is refused by its probe, silently but logged.
             override fun onAvailable(network: Network) {
-                if (isBluetooth()) return  // WiFi events irrelevant in BLE mode
+                if (!isWifi()) return  // WiFi events irrelevant in Bluetooth / USB mode
                 if (connectionJob?.isActive == true) return
                 // A hold is named once for this network, as every refused start is (A3); otherwise the network is probed
                 link.autoStart(
@@ -445,7 +460,7 @@ class CanDataService : Service() {
             // Only the network the connection is bound to ends it: another Wi-Fi network going away leaves it running (#324)
             override fun onLost(network: Network) {
                 finder.networkLost(network)
-                if (!isBluetooth() && network == boundNetwork) stopConnection(LinkStopReason.WIFI_LOST)
+                if (isWifi() && network == boundNetwork) stopConnection(LinkStopReason.WIFI_LOST)
             }
         }
         try { cm.registerNetworkCallback(request, wifiCallback!!) } catch (e: Exception) {
@@ -485,6 +500,26 @@ class CanDataService : Service() {
         }
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         registerReceiver(bluetoothReceiver, filter)
+    }
+
+    private var usbReceiver: BroadcastReceiver? = null
+
+    /** USB: plugging the OBDLink in starts the connection; unplugging ends it through the transport's own EOF. */
+    private fun registerUsbCallback() {
+        usbReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context, intent: android.content.Intent) {
+                if (intent.action != android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED || !isUsb()) return
+                if (connectionJob?.isActive == true) return
+                try { autoStartConnection() } catch (e: Exception) {
+                    DiagnosticLogger.event(DiagnosticLogger.EVENT_LINK_START_REFUSED, "auto-start failed: ${LogText.sanitizeReason(e)}")
+                }
+            }
+        }
+        try {
+            androidx.core.content.ContextCompat.registerReceiver(this, usbReceiver,
+                android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED)   // sent by the system
+        } catch (e: Exception) { android.util.Log.w("CAN", "USB receiver failed", e) }
     }
 
     private fun unregisterBluetoothCallback() {
@@ -696,7 +731,7 @@ class CanDataService : Service() {
      */
     private fun autoStartConnection() {
         // Over Wi-Fi the probe decides (#324); a hold is still named at once, as before
-        if (!isBluetooth()) {
+        if (isWifi()) {
             link.autoStart(
                 blocked = { DemoMode.isActive || DemoMode.launchRequested },
                 onHeld = { holds -> DiagnosticLogger.event(DiagnosticLogger.EVENT_LINK_START_REFUSED, "auto-start held: $holds") },
@@ -717,7 +752,7 @@ class CanDataService : Service() {
     fun startConnection(): String? = link.transition {
         if (DemoMode.isActive) return@transition null
         link.clearManualConnect()
-        val wifiMissing = !isBluetooth() && wifiNetworks().isEmpty()
+        val wifiMissing = isWifi() && wifiNetworks().isEmpty()
         beginConnection(origin = "Connect", start = LiveTelemetry.Start.USER)
         if (wifiMissing) NO_WIFI_MESSAGE else null
     }
@@ -731,14 +766,14 @@ class CanDataService : Service() {
         probeLines: List<String> = emptyList(), start: LiveTelemetry.Start = LiveTelemetry.Start.AUTOMATIC,
     ): Boolean = link.transition {
         // A hand-over this start does not adopt is closed by its caller's finally (startOnAdapterNetwork)
-        if (isBluetooth()) handOver?.closeIfUntaken()   // the method changed to Bluetooth during the probe (C2)
+        if (!isWifi()) handOver?.closeIfUntaken()   // the method changed to Bluetooth during the probe (C2)
         if (DemoMode.isActive) return@transition false
         if (!isTransportReady()) { logTransportRefused(origin); return@transition false }
         if (connectionJob?.isActive == true) return@transition true
         // Over Wi-Fi the sockets are bound to one network (#324): the one that answered, else the connection's own (a retry),
         // else the adapter network found earlier, else the first joined (a manual Connect tries; its error is the answer)
-        val joined = if (isBluetooth()) emptyList() else wifiNetworks()
-        val wifiNet = if (isBluetooth()) null
+        val joined = if (!isWifi()) emptyList() else wifiNetworks()
+        val wifiNet = if (!isWifi()) null
             else network ?: boundNetwork?.takeIf { it in joined } ?: finder.adapterNetwork?.takeIf { it in joined } ?: joined.firstOrNull()
         // Bluetooth with no saved device (#234): nothing to connect to — checked before the service is promoted and a
         // session begins, so no notification, no session record, no retries. Every start path lands here (launch,
@@ -762,9 +797,12 @@ class CanDataService : Service() {
         val connMethod = s.getConnectionMethod(this)
         val adapterType = s.getAdapterType(this)
         val isBle = connMethod == "BLUETOOTH"
+        val isUsbLink = connMethod == "USB"
         // Kind + profile only (#263): an export never carries the adapter's MAC or name, whatever the user or vendor called it
-        val profile = if (adapterType == "MEATPI_PRO") "MeatPi Pro" else "MeatPi USB"
-        val transportLabel = if (isBle) {
+        val profile = if (isUsbLink) "OBDLink (STN)" else if (adapterType == "MEATPI_PRO") "MeatPi Pro" else "MeatPi USB"
+        val transportLabel = if (isUsbLink) {
+            "USB serial ($profile)"
+        } else if (isBle) {
             "Bluetooth ($profile)"
         } else {
             val protocol = if (adapterType == "MEATPI_PRO") "TCP SLCAN" else "WebSocket SLCAN"
@@ -772,19 +810,20 @@ class CanDataService : Service() {
         }
         // Bluetooth starts "not requested" together with the session; Wi-Fi status writes carry this session's token (#233)
         val diagSession = DiagnosticLogger.sessionStart(
-            host      = if (isBle) "Bluetooth" else s.getHost(this),
-            port      = if (isBle) 0 else s.getPort(this),
+            host      = if (isBle) "Bluetooth" else if (isUsbLink) "USB" else s.getHost(this),
+            port      = if (isBle || isUsbLink) 0 else s.getPort(this),
             transport = transportLabel,
             prefs  = UserPrefsStore.prefs.value,
             logDir = java.io.File(filesDir, "diagnostics"),
             eventHeader = com.openrs.dash.diagnostics.EventLog.Header(
                 utcOffsetMin = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000,
                 app = com.openrs.dash.BuildConfig.VERSION_NAME + " (" + com.openrs.dash.BuildConfig.VERSION_CODE + ")",
-                adapter = profile, link = if (isBle) "Bluetooth" else if (adapterType == "MEATPI_PRO") "TCP" else "WebSocket",
+                adapter = profile, link = if (isUsbLink) "USB" else if (isBle) "Bluetooth" else if (adapterType == "MEATPI_PRO") "TCP" else "WebSocket",
                 android = android.os.Build.VERSION.SDK_INT,
                 phone = com.openrs.dash.diagnostics.LogText.sanitize(android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, 60),
             ),
-            adapterStatusReason = if (isBle) com.openrs.dash.diagnostics.AdapterStatusRecord.BLUETOOTH
+            adapterStatusReason = if (isUsbLink) com.openrs.dash.diagnostics.AdapterStatusRecord.USB
+                                  else if (isBle) com.openrs.dash.diagnostics.AdapterStatusRecord.BLUETOOTH
                                   else com.openrs.dash.diagnostics.AdapterStatusRecord.NO_REQUEST,
         )
         // The probes that found this adapter network belong to this connection's session (the new session wiped them)
@@ -832,7 +871,7 @@ class CanDataService : Service() {
             // Query WiCAN /check_status once after connection (WiFi only).
             // Populates device info for GARAGE display and diagnostic export.
             // The export records the outcome for this session only — never an earlier session's status (#233).
-            if (!isBle) {
+            if (!isBle && !isUsbLink) {
                 launch {
                     conn.state.first { it is AdapterState.Connected }
                     link.deliver(gen) { DiagnosticLogger.adapterStatusRequested(diagSession) }

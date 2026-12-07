@@ -54,6 +54,7 @@ object ConnectWords {
     const val SELECT_DEVICE = "SELECT A BLUETOOTH DEVICE"
     const val HINT_WIFI = "Is the phone on the adapter's Wi-Fi?"
     const val HINT_BLUETOOTH = "Is Bluetooth on and the adapter powered?"
+    const val HINT_USB = "Is the OBDLink plugged in with an OTG cable, and USB access allowed?"
     /** A line of text where a live reading or a tab's own content would be (not tappable: the row is). */
     const val NOT_CONNECTED_SHORT = "NOT CONNECTED"
     /** A peak with nothing recorded this session. */
@@ -75,7 +76,11 @@ data class ConnectRowSpec(
 
 /** The hint after a failed connect: what to check for the connection method in use ("WIFI" / "BLUETOOTH"). */
 fun failedConnectHint(connectionMethod: String): String =
-    if (connectionMethod == "BLUETOOTH") ConnectWords.HINT_BLUETOOTH else ConnectWords.HINT_WIFI
+    when (connectionMethod) {
+        "BLUETOOTH" -> ConnectWords.HINT_BLUETOOTH
+        "USB"       -> ConnectWords.HINT_USB
+        else        -> ConnectWords.HINT_WIFI
+    }
 
 /**
  * The shared row for [link]; null while live. [setupProblem] is [com.openrs.dash.service.ConnectionSetup.problem]: with
@@ -180,7 +185,10 @@ object FirstRun {
      * step 3 says which method is set and where the other one is. Nothing is stated as a fact about the user's adapter.
      */
     fun steps(connectionMethod: String): List<Pair<String, String>> {
-        val link = if (connectionMethod == "BLUETOOTH")
+        val link = if (connectionMethod == "USB")
+            "The app is set to USB (OBDLink). Plug the OBDLink into the phone with a USB OTG cable, allow USB access " +
+                "when Android asks, then tap the row at the top of this page."
+        else if (connectionMethod == "BLUETOOTH")
             "The app is set to Bluetooth. Choose your adapter under BLUETOOTH DEVICE in the settings below, then tap the " +
                 "row at the top of this page. For Wi-Fi, change it in the settings below."
         else
