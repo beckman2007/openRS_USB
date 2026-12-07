@@ -27,7 +27,7 @@ class StnTextTest {
 
     @Test
     fun `diagnostic reply frames pass through with their PCI byte`() {
-        assertEquals("t7E80562F40B1234", StnText.frameToSlcan("7E8 05 62 F4 0B 12 34"))
+        assertEquals("t7E860562F40B1234", StnText.frameToSlcan("7E8 05 62 F4 0B 12 34"))
     }
 
     @Test
