@@ -50,8 +50,14 @@ object Analyzer {
             val seen = first[k]
             if (seen == null) first[k] = v else noisy[k] = (noisy[k] ?: 0) or (seen xor v)
         }
-        return noisy
+        return noisy.filterValues { it != 0 }
     }
+
+    /**
+     * IDs left out of the guided steps' results: 0x230 / 0x250 carry the car's date and clock (every second ticks), and
+     * 0x400 / 0x405 / 0x40A cycle through pages of different data. All of them are still captured and saved.
+     */
+    val IGNORED_IDS = setOf(0x230, 0x250, 0x400, 0x405, 0x40A)
 
     /**
      * Bytes steady in [baseline] (ignoring [noisy] bits) that changed in [action], best first, plus IDs that only appeared
@@ -76,7 +82,7 @@ object Analyzer {
             }
         }
         val out = ArrayList<Candidate>()
-        val byId = action.groupBy { it.id }
+        val byId = action.filter { it.id !in IGNORED_IDS }.groupBy { it.id }
         for ((id, frames) in byId) {
             if (id !in baseIds) { out += Candidate(id, 0, 0, 0, 0, 1.0, newId = true); continue }
             val maxLen = frames.maxOf { it.data.size }

@@ -66,6 +66,19 @@ class AnalyzerTest {
     }
 
     @Test
+    fun `the clock and paged messages are left out of the results`() {
+        val before = (0L until 20).map { f(it * 100, 0x230, 0x90, 0x11, 0x1A, 0x0C, 0x07, 0x0C, 0x0D, 0x10) }
+        val during = (20L until 40).map { f(it * 100, 0x230, 0x90, 0x11, 0x1A, 0x0C, 0x07, 0x0C, 0x0D, 0x11) }
+        assertTrue(Analyzer.analyze(before, during, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun `noisy bits keep only bytes that moved`() {
+        val calib = (0L until 10).map { f(it * 100, 0x100, 0x00, it.toInt() and 1) }
+        assertEquals(mapOf((0x100 shl 3) or 1 to 1), Analyzer.noisyBits(calib))
+    }
+
+    @Test
     fun `candump line`() {
         assertEquals("(1700000000.123000) can0 3B3#01FF", Analyzer.candump(f(123, 0x3B3, 0x01, 0xFF), 1_700_000_000_000))
     }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -25,8 +26,10 @@ import java.io.IOException
 /**
  * OBDLink EX (STN chip) on USB, listening to Ford MS-CAN (125 kbps) in silent monitor mode.
  *
- * Read-only by design: the STN is set to MS-CAN raw (STP 51), silent monitoring (ATCSM1: it does not even acknowledge
- * frames) and STMA. After set-up the only thing this class ever writes is the carriage return that stops monitoring.
+ * Listening is silent: MS-CAN raw (STP 51), silent monitoring (ATCSM1: it does not even acknowledge frames) and STMA.
+ *
+ * Diagnostic mode ([enterDiagnostics] … [resumeMonitor]) is the only time anything goes on the bus: diagnostic READS
+ * only (TesterPresent and ReadDataByIdentifier, built by [Modules]), each one asked for by the user on the MODULES tab.
  */
 class StnLink(private val context: Context, private val onFrame: (id: Int, data: ByteArray, atMs: Long) -> Unit,
               private val log: (String) -> Unit) {
@@ -39,6 +42,12 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
     /** True once STMA runs. A prompt while monitoring means the STN stopped it (buffer full): restart at once. */
     @Volatile private var monitoring = false
     @Volatile private var restarts = 0
+    /** While non-null, frames go here (a diagnostic reply) instead of to the capture. */
+    @Volatile private var replyFrames: MutableList<ByteArray>? = null
+    private val diag = kotlinx.coroutines.sync.Mutex()
+    @Volatile var inDiagnostics = false; private set
+    private var header = -1
+
     /** Called once when the adapter goes away (unplugged, or the link failed). */
     var onClosed: (() -> Unit)? = null
 
@@ -173,11 +182,61 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
 
     private fun dispatch(text: String, atMs: Long) {
         val f = Analyzer.parseStnLine(text)
-        if (f != null) onFrame(f.first, f.second, atMs)
+        val rf = replyFrames
+        if (f != null && rf != null) synchronized(rf) { rf += f.second }
+        else if (f != null) onFrame(f.first, f.second, atMs)
         else {
             if (text.trim().equals("BUFFER FULL", true)) log("Adapter buffer full: some frames lost")
             replies.trySend(text.trim())
         }
+    }
+
+    // ── Diagnostic reads (MODULES tab) ───────────────────────────────────────────
+
+    /** Stops listening and sets MS-CAN ISO-TP (STP 53): the adapter does the flow control of multi-frame replies. */
+    suspend fun enterDiagnostics() = diag.withLock {
+        val l = link ?: throw IOException("Not connected")
+        if (inDiagnostics) return@withLock
+        monitoring = false
+        prompt = CompletableDeferred(); send(l, "\r")
+        withTimeoutOrNull(500) { prompt.await() }
+        val p = command(l, "STP 53", 1_000)
+        if (p.none { it.equals("OK", true) }) throw IOException("This adapter refused MS-CAN diagnostics (STP 53)")
+        for (cmd in listOf("ATCAF1", "ATCFC1", "ATST19", "ATAT1")) command(l, cmd, 1_000)   // ATST19: 100 ms reply wait
+        header = -1
+        inDiagnostics = true
+        log("Diagnostic reads on MS-CAN (listening paused)")
+    }
+
+    /** Back to silent listening. */
+    suspend fun resumeMonitor() = diag.withLock {
+        val l = link ?: return@withLock
+        if (!inDiagnostics) return@withLock
+        command(l, "STP 51", 1_000); command(l, "ATCAF0", 1_000); command(l, "ATCSM1", 1_000); command(l, "STFPC", 1_000)
+        inDiagnostics = false
+        prompt = CompletableDeferred(); monitoring = true
+        send(l, "STMA\r")
+        log("Listening to MS-CAN again")
+    }
+
+    /**
+     * One diagnostic request to module [req] (reply on [Modules.responseId]); returns the reassembled UDS reply, or
+     * null when nothing answered. Only call between [enterDiagnostics] and [resumeMonitor].
+     */
+    suspend fun request(req: Int, payload: ByteArray, timeoutMs: Long = 600): ByteArray? = diag.withLock {
+        val l = link ?: throw IOException("Not connected")
+        check(inDiagnostics) { "not in diagnostic mode" }
+        if (header != req) {
+            command(l, "ATSH%03X".format(req), 500)
+            command(l, "ATCRA%03X".format(Modules.responseId(req)), 500)
+            header = req
+        }
+        val frames = ArrayList<ByteArray>()
+        replyFrames = frames
+        try {
+            command(l, Modules.hex(payload).replace(" ", "") + "1", timeoutMs)   // "1": return after one reply
+        } finally { replyFrames = null }
+        Modules.reassemble(synchronized(frames) { frames.toList() })
     }
 
     private suspend fun requestPermission(usb: UsbManager, dev: UsbDevice): Boolean {

@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
     /** How long before START counts as "before": long enough to hold slow messages (some send every 1–2 s). */
     private val BASELINE_MS = 5_000L
+    private val SETTLE_MS = 1_500L
 
     private var link: StnLink? = null
     private var session by mutableStateOf<Session?>(null)
@@ -84,12 +85,12 @@ class MainActivity : ComponentActivity() {
             }
             Text(status, color = Color(0xFFB0BEC5), fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
             TabRow(selectedTabIndex = tab) {
-                listOf("LIVE", "GUIDED", "FINDINGS").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+                listOf("LIVE", "GUIDED", "MODULES", "FINDINGS").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
             val s = session
             if (s == null) {
                 Spacer(Modifier.height(24.dp))
-                Text("How it works: the app only listens. It records everything on MS-CAN, then walks you through switches, " +
+                Text("How it works: the app listens silently. It records everything on MS-CAN, then walks you through switches, " +
                     "doors and lights one at a time and shows which bytes changed when you did each one. Ignition on (engine " +
                     "off is fine), parked.", color = Color(0xFFCFD8DC))
                 return@Column
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
             when (tab) {
                 0 -> LiveTab(s)
                 1 -> GuidedTab(s)
+                2 -> link?.let { ModulesTab(it, s) }
                 else -> FindingsTab(s)
             }
         }
@@ -189,15 +191,21 @@ class MainActivity : ComponentActivity() {
                 "acting" -> {
                     Text("Wait 5 s before START with hands off. Then do it, and tap DONE once it has happened.", color = Color(0xFFFFB300))
                     Button(onClick = {
-                        val end = s.nowMs()
-                        val before = s.window((startedAt - BASELINE_MS).coerceAtLeast(0), startedAt)
-                        val during = s.window(startedAt, end)
-                        last = Analyzer.analyzeAll(before, during, s.noisy)
-                        s.results.removeAll { it.first == step.title }
-                        s.results += step.title to last
-                        phase = "done"
+                        // Keep watching 1.5 s after DONE: some modules report a change a moment later
+                        phase = "settling"
+                        scope.launch {
+                            delay(SETTLE_MS)
+                            val end = s.nowMs()
+                            val before = s.window((startedAt - BASELINE_MS).coerceAtLeast(0), startedAt)
+                            val during = s.window(startedAt, end)
+                            last = Analyzer.analyzeAll(before, during, s.noisy)
+                            s.results.removeAll { it.first == step.title }
+                            s.results += step.title to last
+                            phase = "done"
+                        }
                     }, modifier = Modifier.padding(top = 6.dp)) { Text("DONE") }
                 }
+                "settling" -> Text("Watching 1.5 s more…", color = Color(0xFFFFB300))
                 "done" -> {
                     Text(if (last.isEmpty()) "Nothing changed. Try again, hold it longer, or skip." else "What changed (best guesses first):",
                         color = Color(0xFFB0BEC5), fontSize = 12.sp)

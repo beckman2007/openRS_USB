@@ -25,6 +25,9 @@ class Session {
     /** Status lines from the adapter link, with their time, for the findings file. */
     val events = java.util.Collections.synchronizedList(ArrayList<String>())
     var noisy: Map<Int, Int> = emptyMap()
+    /** MODULES tab: modules that answered, and its scan / snapshot results as lines for the findings file. */
+    val modulesFound = java.util.Collections.synchronizedList(ArrayList<Int>())
+    val moduleLog = java.util.Collections.synchronizedList(ArrayList<String>())
 
     fun nowMs() = SystemClock.elapsedRealtime() - startElapsedMs
 
@@ -79,6 +82,8 @@ class Session {
             noisy.entries.sortedBy { it.key }.forEach { (k, mask) ->
                 append("  0x%03X byte %d  bits %s\n".format(k shr 3, k and 7, Candidate.bitList(mask)))
             }
+            append("\nModule reads:\n")
+            synchronized(moduleLog) { if (moduleLog.isEmpty()) append("  (none)\n") else moduleLog.forEach { append("  ").append(it).append('\n') } }
             append("\nGuided steps:\n")
             results.forEach { (step, cands) ->
                 append("\n## ").append(step).append('\n')
