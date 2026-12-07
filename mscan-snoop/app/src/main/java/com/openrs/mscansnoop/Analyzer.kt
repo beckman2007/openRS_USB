@@ -136,9 +136,15 @@ object Analyzer {
         return "(%d.%06d) can0 %03X#%s".format(ms / 1000, (ms % 1000) * 1000, f.id, hex)
     }
 
-    /** STN monitor line (`ATH1 ATS1 ATD0`): `3B3 01 02 AA BB` → id + bytes, else null (status lines, junk). */
+    /**
+     * STN monitor line, headers on and DLC off: with spaces `3B3 01 02 AA BB`, without (`ATS0`) `3B30102AABB`
+     * → id + bytes, else null (status lines, junk).
+     */
     fun parseStnLine(line: String): Pair<Int, ByteArray>? {
-        val parts = line.trim().split(' ').filter { it.isNotEmpty() }
+        val t = line.trim()
+        val parts = if (!t.contains(' ') && t.length >= 3 && (t.length - 3) % 2 == 0 && t.length <= 19)
+            listOf(t.substring(0, 3)) + (3 until t.length step 2).map { t.substring(it, it + 2) }
+        else t.split(' ').filter { it.isNotEmpty() }
         if (parts.isEmpty() || parts.size > 9) return null
         val id = parts[0]
         if (id.length != 3) return null

@@ -22,6 +22,8 @@ class Session {
     private val stats = HashMap<Int, IdStats>()
 
     val results = ArrayList<Pair<String, List<Candidate>>>()
+    /** Status lines from the adapter link, with their time, for the findings file. */
+    val events = java.util.Collections.synchronizedList(ArrayList<String>())
     var noisy: Map<Int, Int> = emptyMap()
 
     fun nowMs() = SystemClock.elapsedRealtime() - startElapsedMs
@@ -71,6 +73,8 @@ class Session {
                 append("  0x%03X  %d frames  ~%.1f Hz  last %s\n".format(s.id, s.count, s.count / secs,
                     s.last.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }))
             }
+            append("\nAdapter events:\n")
+            synchronized(events) { events.forEach { append("  ").append(it).append('\n') } }
             append("\nNoisy (always changing) bytes, ignored by the guided steps:\n")
             noisy.entries.sortedBy { it.key }.forEach { (k, mask) ->
                 append("  0x%03X byte %d  bits %s\n".format(k shr 3, k and 7, Candidate.bitList(mask)))

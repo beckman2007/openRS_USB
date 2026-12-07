@@ -36,6 +36,9 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
     private val replies = Channel<String>(256)
     @Volatile private var prompt = CompletableDeferred<Unit>()
     @Volatile var identity = ""; private set
+    /** True once STMA runs. A prompt while monitoring means the STN stopped it (buffer full): restart at once. */
+    @Volatile private var monitoring = false
+    @Volatile private var restarts = 0
     /** Called once when the adapter goes away (unplugged, or the link failed). */
     var onClosed: (() -> Unit)? = null
 
@@ -52,6 +55,7 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
     }
 
     fun close() {
+        monitoring = false
         val l = link
         if (l != null) {
             try { l.write("\r".toByteArray()) } catch (_: Exception) { }   // leave the adapter out of monitor mode
@@ -65,7 +69,7 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
         if (!synced) throw IOException("The OBDLink did not answer: is it plugged into the car?")
         send(l, "ATZ\r"); l.setBaud(BAUD_DEFAULT); delay(1_200)
         if (!sync(l, BAUD_DEFAULT)) throw IOException("The OBDLink did not answer after reset")
-        for (cmd in listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATCAF0")) expectOk(l, cmd)
+        for (cmd in listOf("ATE0", "ATL0", "ATS0", "ATH1", "ATD0", "ATCAF0")) expectOk(l, cmd)
         identity = command(l, "STI", 1_000).firstOrNull { it.startsWith("STN", true) || it.contains("OBDLink", true) }
             ?: throw IOException("This adapter is not an OBDLink / STN chip")
         log("Adapter: $identity")
@@ -76,6 +80,7 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
         command(l, "STFPC", 1_000)     // no filters: everything on the bus
         log("Listening to MS-CAN (125 kbps, silent)")
         prompt = CompletableDeferred()
+        monitoring = true
         send(l, "STMA\r")
     }
 
@@ -92,14 +97,26 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
         return withTimeoutOrNull(500) { prompt.await(); true } ?: false
     }
 
+    /**
+     * STBR: the STN answers OK at the old speed and switches straight away, with NO prompt at the old speed; it keeps
+     * the new speed only if a carriage return arrives within its short timeout. So: wait for the OK line itself, not a
+     * prompt (waiting a second for a prompt that never comes let the STN fall back every time).
+     */
     private suspend fun raiseBaud(l: UsbSerialLink) {
-        if (command(l, "STBR $BAUD_FAST", 1_000).none { it.equals("OK", true) }) return
+        while (replies.tryReceive().isSuccess) { }
+        send(l, "STBR $BAUD_FAST\r")
+        val ok = withTimeoutOrNull(500) {
+            while (true) { val r = replies.receive(); if (r.equals("OK", true)) break; if (r == "?") return@withTimeoutOrNull false }
+            true
+        } == true
+        if (!ok) { log("Kept 115200 baud (STBR refused)"); return }
         l.setBaud(BAUD_FAST)
         prompt = CompletableDeferred()
         send(l, "\r")
         if (withTimeoutOrNull(500) { prompt.await(); true } == true) { log("Link at 2 Mbaud"); return }
         delay(200)
         if (!sync(l, BAUD_DEFAULT)) throw IOException("Lost the OBDLink while changing speed")
+        log("Kept 115200 baud: a busy bus may overflow the adapter")
     }
 
     private suspend fun command(l: UsbSerialLink, cmd: String, timeoutMs: Long): List<String> {
@@ -135,7 +152,15 @@ class StnLink(private val context: Context, private val onFrame: (id: Int, data:
                 for (i in 0 until n) {
                     when (val c = (buf[i].toInt() and 0xFF).toChar()) {
                         '\r', '\n' -> if (line.isNotEmpty()) { dispatch(line.toString(), now); line.setLength(0) }
-                        '>' -> { if (line.isNotEmpty()) { dispatch(line.toString(), now); line.setLength(0) }; prompt.complete(Unit) }
+                        '>' -> {
+                            if (line.isNotEmpty()) { dispatch(line.toString(), now); line.setLength(0) }
+                            prompt.complete(Unit)
+                            if (monitoring) {
+                                restarts++
+                                if (restarts == 1 || restarts % 50 == 0) log("Monitor stopped by the adapter (restart $restarts): frames were lost")
+                                try { l.write("STMA\r".toByteArray()) } catch (_: Exception) { break }
+                            }
+                        }
                         else -> if (line.length < 128) line.append(c)
                     }
                 }

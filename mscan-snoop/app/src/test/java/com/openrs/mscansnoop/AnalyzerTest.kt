@@ -59,7 +59,10 @@ class AnalyzerTest {
     fun `STN lines parse and junk does not`() {
         val (id, data) = Analyzer.parseStnLine("3B3 01 02 AA")!!
         assertEquals(0x3B3, id); assertArrayEquals(byteArrayOf(1, 2, 0xAA.toByte()), data)
-        listOf("OK", "STOPPED", "BUFFER FULL", "STN2255 v5.10.3", "3B3 1 2", "800 01", "").forEach { assertNull(it, Analyzer.parseStnLine(it)) }
+        listOf("OK", "STOPPED", "BUFFER FULL", "STN2255 v5.10.3", "3B3 1 2", "800 01", "", "ELM327", "SEARCHING").forEach { assertNull(it, Analyzer.parseStnLine(it)) }
+        val (id2, data2) = Analyzer.parseStnLine("3B30102AA")!!                       // ATS0: no spaces
+        assertEquals(0x3B3, id2); assertArrayEquals(byteArrayOf(1, 2, 0xAA.toByte()), data2)
+        assertEquals(0x1A4, Analyzer.parseStnLine("1A44000000201C80001")!!.first)
     }
 
     @Test

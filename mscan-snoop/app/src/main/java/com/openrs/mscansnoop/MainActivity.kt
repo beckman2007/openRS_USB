@@ -55,7 +55,10 @@ class MainActivity : ComponentActivity() {
     private fun connect() {
         if (connected) return
         val s = Session()
-        val l = StnLink(this, onFrame = { id, data, at -> s.add(id, data, at) }, log = { msg -> runOnUiThread { status = msg } })
+        val l = StnLink(this, onFrame = { id, data, at -> s.add(id, data, at) }, log = { msg ->
+            s.events += "%.1f s  %s".format(s.nowMs() / 1000.0, msg)
+            runOnUiThread { status = msg }
+        })
         l.onClosed = { runOnUiThread { connected = false; status = "Adapter disconnected. Tap CONNECT to start again." } }
         status = "Connecting…"
         lifecycleScope.launch {
