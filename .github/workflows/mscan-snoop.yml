@@ -1,0 +1,38 @@
+name: MS-CAN Snoop
+
+# Builds the MS-CAN Snoop app (mscan-snoop/) and uploads its debug APK.
+on:
+  push:
+    branches: [ staging, main ]
+    paths: [ 'mscan-snoop/**', '.github/workflows/mscan-snoop.yml' ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build MS-CAN Snoop
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mscan-snoop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build debug APK
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mscan-snoop-debug
+          path: mscan-snoop/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Unit tests
+        run: ./gradlew test --no-daemon
