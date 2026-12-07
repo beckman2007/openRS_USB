@@ -1,6 +1,6 @@
 name: Record screenshot goldens
 
-# Fork helper: re-records the main-screen goldens on Linux (the only place they may be recorded, ui-compose.md
+# Fork helper: re-records the main-screen and mode-stage goldens on Linux (the only place they may be recorded, ui-compose.md
 # "Screenshot goldens") after a change that moves a main screen, and commits the PNGs to staging.
 # Push the commit to the `record-goldens` branch to run it. Look at every changed PNG afterwards.
 on:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Record
         working-directory: android
-        run: chmod +x gradlew && ./gradlew recordRoborazziDebug --tests '*MainScreensScreenshotTest*' --no-daemon
+        run: chmod +x gradlew && ./gradlew recordRoborazziDebug --tests '*MainScreensScreenshotTest*' --tests '*ModeStageScreenshotTest*' --no-daemon
 
       - name: Commit the goldens to staging
         run: |
