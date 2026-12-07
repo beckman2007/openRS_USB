@@ -122,7 +122,8 @@ class OpenRSDashApp : Application() {
         com.openrs.dash.diagnostics.SavedLogs.init(this)
         createNotificationChannel()
         // KENN, the car's voice: phone text-to-speech on the live readings (Settings › DISPLAY › KENN switches it off)
-        com.openrs.dash.kenn.Kenn.start(this, vehicleState)
+        // Not under Robolectric: its app is reset between tests, and KENN's collector would outlive it
+        if (android.os.Build.FINGERPRINT != "robolectric") com.openrs.dash.kenn.Kenn.start(this, vehicleState)
         com.openrs.dash.ui.StartupTrace.mark("Application.onCreate end")
     }
 

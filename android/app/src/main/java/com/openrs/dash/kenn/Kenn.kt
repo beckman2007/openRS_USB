@@ -58,16 +58,22 @@ object Kenn {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             readings.sample(250).collect { vs ->
-                if (!enabled(app)) { held.clear(); return@collect }
-                val input = toInput(vs, System.currentTimeMillis())
-                val pushing = abs(vs.lateralG) > 0.5 || (input.boostPsi ?: 0.0) > 10.0
-                for (l in brain.step(input)) if (l.urgent || !pushing) say(l) else held.addLast(l)
-                if (!pushing) while (held.isNotEmpty()) say(held.removeFirst())
-                // Demo data never persists (demo-mode rule): a simulated pull is not a personal best
-                if (!com.openrs.dash.demo.DemoMode.isActive && brain.allTimeBestPsi > prefs.getFloat(KEY_BEST, 0f) + 0.01) {
-                    prefs.edit().putFloat(KEY_BEST, brain.allTimeBestPsi.toFloat()).apply()
+                try { listen(vs, brain, prefs) } catch (e: Exception) {
+                    android.util.Log.w("KENN", "skipped an update", e)   // KENN never takes the app down
                 }
             }
+        }
+    }
+
+    private fun listen(vs: VehicleState, brain: KennBrain, prefs: android.content.SharedPreferences) {
+        if (!enabled(app)) { held.clear(); return }
+        val input = toInput(vs, System.currentTimeMillis())
+        val pushing = abs(vs.lateralG) > 0.5 || (input.boostPsi ?: 0.0) > 10.0
+        for (l in brain.step(input)) if (l.urgent || !pushing) say(l) else held.addLast(l)
+        if (!pushing) while (held.isNotEmpty()) say(held.removeFirst())
+        // Demo data never persists (demo-mode rule): a simulated pull is not a personal best
+        if (!com.openrs.dash.demo.DemoMode.isActive && brain.allTimeBestPsi > prefs.getFloat(KEY_BEST, 0f) + 0.01) {
+            prefs.edit().putFloat(KEY_BEST, brain.allTimeBestPsi.toFloat()).apply()
         }
     }
 
