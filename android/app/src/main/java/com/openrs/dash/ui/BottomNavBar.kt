@@ -75,7 +75,9 @@ private val navItems = listOf(
     NavItem(R.drawable.nav_perf_whole,    R.drawable.nav_perf_base,    R.drawable.nav_perf_accent,    "PERF"),
     NavItem(R.drawable.nav_thermal_whole, R.drawable.nav_thermal_base, R.drawable.nav_thermal_accent, "THERMAL"),
     NavItem(R.drawable.nav_trip_whole,    R.drawable.nav_trip_base,    R.drawable.nav_trip_accent,    "TRIP"),
-    NavItem(R.drawable.nav_garage_whole,  R.drawable.nav_garage_base,  R.drawable.nav_garage_accent,  "GARAGE")
+    NavItem(R.drawable.nav_garage_whole,  R.drawable.nav_garage_base,  R.drawable.nav_garage_accent,  "GARAGE"),
+    // KENN (fork): voice bars, outer bars base, middle three accent
+    NavItem(R.drawable.nav_kenn_whole,    R.drawable.nav_kenn_base,    R.drawable.nav_kenn_accent,    "KENN"),
 )
 
 @Composable

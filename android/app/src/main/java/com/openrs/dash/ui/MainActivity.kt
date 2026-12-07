@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
             } ?: driveState
-            val pagerState  = rememberPagerState(pageCount = { 5 })
+            val pagerState  = rememberPagerState(pageCount = { 6 })   // 6th: KENN (fork)
             LaunchedEffect(pagerState) { snapshotFlow { pagerState.settledPage }.collect {
                 frameTab = it
                 com.openrs.dash.diagnostics.DiagnosticLogger.settledPage = it   // #630: the tab each FPS sample names
@@ -494,6 +494,7 @@ class MainActivity : ComponentActivity() {
                                                 // the retained map is stopped and TRIP's inputs are held (TripPage)
                                                 3 -> TripPage(driveState, vs, prefs, onMapTouched = { mapTouched = it },
                                                     settled = pagerState.settledPage == 3, visible = tripVisible)
+                                                5 -> com.openrs.dash.kenn.KennPage()
                                                 4 -> GaragePage(
                                                     debugLines = debugLines,
                                                     vs = vs,
@@ -605,12 +606,12 @@ class MainActivity : ComponentActivity() {
                             onSelect = onSelectNav,
                             hazeState = hazeState,
                             modifier = Modifier.align(Alignment.BottomCenter),
-                            badges = listOf(false, false, false, false, activeDtcs > 0),
+                            badges = listOf(false, false, false, false, activeDtcs > 0, false),
                             navTabIdentity = prefs.navTabIdentity,
                         )
 
-                        // KENN's voice light, over the pages while KENN speaks
-                        com.openrs.dash.kenn.KennVoiceLight(Modifier.align(Alignment.BottomCenter).padding(bottom =
+                        // KENN's voice light, over the pages while KENN speaks (the KENN tab draws its own)
+                        if (selectedTab != 5) com.openrs.dash.kenn.KennVoiceLight(Modifier.align(Alignment.BottomCenter).padding(bottom =
                             if (showCustomDash) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else navBarClearance()))
 
                         // Last in this Box, over the pages, the bottom nav and the Custom Dashboard. Inside the Scaffold it sat under the last two, unseen and untappable

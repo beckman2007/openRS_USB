@@ -254,7 +254,9 @@ kenn/                     — KENN, the car's voice (fork: beckman2007/openRS_US
                             tire, boost record after the pull, drive mode, snow day, donut, 43 miles, two dates); KennBrainTest
   Kenn.kt                 — App-level: samples vehicleState at 4 Hz, phone TTS, holds non-urgent lines while pushing,
                             saves the best boost (never in demo); on/off in Settings › DISPLAY › KENN
-  KennVoiceLight.kt       — 43-bar voice light + the spoken line, over the pages while speaking (MainActivity)
+  KennVoiceLight.kt       — KennBars (43-bar voice light, breathes when idle) + the overlay shown over the other tabs while
+                            KENN speaks (MainActivity)
+  KennPage.kt             — The KENN tab (6th page): big voice light, current line, switch, TEST VOICE, this session's lines
 update/
   UpdateManager.kt        — In-app update orchestrator: check → download → install via GitHub Releases API
   UpdateChecker.kt        — GitHub Releases API client (#364): Stable asks for the release marked Latest first and pages

@@ -34,6 +34,9 @@ workflows:
         - 'actions/checkout@v4'
         - 'actions/download-artifact@v4'
         - 'actions/setup-java@v4'
+    '.github/workflows/record-goldens.yml':
+        - 'actions/checkout@v4'
+        - 'actions/setup-java@v4'
     '.github/workflows/release-apk.yml':
         - 'actions/checkout@v4'
         - 'actions/setup-java@v4'

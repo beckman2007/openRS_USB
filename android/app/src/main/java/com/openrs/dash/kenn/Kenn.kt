@@ -29,6 +29,9 @@ object Kenn {
     private val _line = MutableStateFlow<KennLine?>(null)
     /** The last line KENN said (the voice light shows it while [speaking]). */
     val line: StateFlow<KennLine?> = _line.asStateFlow()
+    private val _history = MutableStateFlow<List<KennEntry>>(emptyList())
+    /** What KENN has said since the app started, newest first (at most [HISTORY]). */
+    val history: StateFlow<List<KennEntry>> = _history.asStateFlow()
 
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -80,6 +83,7 @@ object Kenn {
     /** Speaks [l] now (queued behind anything already speaking). */
     fun say(l: KennLine) {
         _line.value = l
+        _history.value = (listOf(KennEntry(System.currentTimeMillis(), l)) + _history.value).take(HISTORY)
         val t = tts ?: return
         if (!ready) return
         t.speak(l.text, TextToSpeech.QUEUE_ADD, null, "kenn-${System.nanoTime()}")
@@ -110,7 +114,11 @@ object Kenn {
         )
     }
 
+    private const val HISTORY = 40
     private const val PREFS = "kenn"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_BEST = "best_boost_psi"
 }
+
+/** One spoken line and when it was said (wall clock). */
+data class KennEntry(val atMs: Long, val line: KennLine)
