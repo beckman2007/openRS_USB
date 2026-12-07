@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -125,6 +127,8 @@ class MainActivity : ComponentActivity() {
         var startedAt by remember { mutableLongStateOf(0L) }
         var countdown by remember { mutableIntStateOf(0) }
         var last by remember { mutableStateOf<List<Candidate>>(emptyList()) }
+        var groups by remember { mutableStateOf(GuidedSteps.GROUPS.toSet()) }
+        val steps = GuidedSteps.ALL.filter { it.group in groups }
         val scope = rememberCoroutineScope()
 
         Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
@@ -146,13 +150,25 @@ class MainActivity : ComponentActivity() {
                 return@Column
             }
 
-            val step = GuidedSteps.ALL.getOrNull(index)
+            // Which groups to walk through: tap a chip to leave a group out
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GuidedSteps.GROUPS.forEach { g ->
+                    val n = GuidedSteps.ALL.count { it.group == g }
+                    val done = GuidedSteps.ALL.count { it.group == g && s.results.any { r -> r.first == it.title } }
+                    FilterChip(selected = g in groups, onClick = {
+                        groups = if (g in groups) groups - g else groups + g
+                        index = 0; phase = "ready"
+                    }, label = { Text("$g $done/$n") })
+                }
+            }
+            val step = steps.getOrNull(index)
             if (step == null) {
                 Text("All steps done. Open FINDINGS to save the results.", color = Color.White)
                 Button(onClick = { index = 0 }) { Text("START OVER") }
                 return@Column
             }
-            Text("${index + 1} / ${GuidedSteps.ALL.size} · ${step.group}", color = Color(0xFF90A4AE), fontSize = 12.sp)
+            Text("${index + 1} / ${steps.size} · ${step.group}", color = Color(0xFF90A4AE), fontSize = 12.sp)
             Text(step.title, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
             Text(step.how, color = Color(0xFFCFD8DC), modifier = Modifier.padding(vertical = 6.dp))
 
@@ -194,7 +210,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(16.dp))
             Text("Jump to:", color = Color(0xFF78909C), fontSize = 11.sp)
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                items(GuidedSteps.ALL.withIndex().toList()) { (i, st) ->
+                items(steps.withIndex().toList()) { (i, st) ->
                     val done = s.results.any { it.first == st.title }
                     Text((if (done) "✓ " else "   ") + st.title, fontSize = 13.sp,
                         color = if (i == index) Color(0xFF80CBC4) else Color(0xFFB0BEC5),
