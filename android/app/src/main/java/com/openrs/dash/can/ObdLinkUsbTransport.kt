@@ -94,6 +94,8 @@ class ObdLinkUsbTransport(private val context: Context) : SlcanTransport {
     }
 
     override fun close() {
+        // Leave the adapter out of monitor mode, so the next app (or the next connection) finds it at its prompt
+        link?.let { try { it.write("\r".toByteArray()) } catch (_: Exception) { } }
         scope?.cancel(); scope = null
         link?.close(); link = null
         inbox.close(); requests.close(); replies.close()
@@ -135,11 +137,21 @@ class ObdLinkUsbTransport(private val context: Context) : SlcanTransport {
     }
 
     /**
-     * STBR: the STN answers OK at the old speed, switches, prints its identity at the new speed and keeps it only if the
-     * host sends a carriage return in time (STBRT); otherwise it goes back to the old speed by itself.
+     * STBR: the STN answers OK at the old speed and switches straight away, with no prompt at the old speed, then keeps
+     * the new speed only if a carriage return arrives within its short timeout. So wait for the OK line itself: waiting
+     * for a prompt that never comes made the STN fall back to 115200 every time.
      */
     private suspend fun raiseBaud(l: UsbSerialLink) {
-        val ok = command(l, "STBR $BAUD_FAST", 1_000).any { it.equals("OK", true) }
+        while (replies.tryReceive().isSuccess) { /* drop stale */ }
+        send(l, "STBR $BAUD_FAST\r")
+        val ok = withTimeoutOrNull(500) {
+            while (true) {
+                val r = replies.receive()
+                if (r.equals("OK", true)) break
+                if (r == "?") return@withTimeoutOrNull false
+            }
+            true
+        } == true
         if (!ok) { DiagnosticLogger.event(EVENT, "kept $BAUD_DEFAULT baud (STBR refused)"); return }
         l.setBaud(BAUD_FAST)
         prompt = CompletableDeferred()
