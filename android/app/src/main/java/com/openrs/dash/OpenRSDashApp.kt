@@ -121,6 +121,8 @@ class OpenRSDashApp : Application() {
         // #767: "Keep logs for" and "Storage limit" are applied from here on, first now
         com.openrs.dash.diagnostics.SavedLogs.init(this)
         createNotificationChannel()
+        // KENN, the car's voice: phone text-to-speech on the live readings (Settings › DISPLAY › KENN switches it off)
+        com.openrs.dash.kenn.Kenn.start(this, vehicleState)
         com.openrs.dash.ui.StartupTrace.mark("Application.onCreate end")
     }
 

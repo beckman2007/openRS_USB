@@ -609,6 +609,10 @@ class MainActivity : ComponentActivity() {
                             navTabIdentity = prefs.navTabIdentity,
                         )
 
+                        // KENN's voice light, over the pages while KENN speaks
+                        com.openrs.dash.kenn.KennVoiceLight(Modifier.align(Alignment.BottomCenter).padding(bottom =
+                            if (showCustomDash) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else navBarClearance()))
+
                         // Last in this Box, over the pages, the bottom nav and the Custom Dashboard. Inside the Scaffold it sat under the last two, unseen and untappable
                         AppSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom =
                             if (showCustomDash) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else navBarClearance()))

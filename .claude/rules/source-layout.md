@@ -249,6 +249,12 @@ service/
                             save is tracked before the state says not recording)
   WeatherRepository.kt    — OpenWeatherMap /data/2.5/weather (BuildConfig.OPENWEATHER_API_KEY)
   HudOverlayService.kt    — Floating HUD overlay (boost/RPM/oil temp); piggybacks CanDataService notification
+kenn/                     — KENN, the car's voice (fork: beckman2007/openRS_USB)
+  KennBrain.kt            — Pure rules: what to say and when (start greeting, oil ready, PTU / oil / coolant heat, one low
+                            tire, boost record after the pull, drive mode, snow day, donut, 43 miles, two dates); KennBrainTest
+  Kenn.kt                 — App-level: samples vehicleState at 4 Hz, phone TTS, holds non-urgent lines while pushing,
+                            saves the best boost (never in demo); on/off in Settings › DISPLAY › KENN
+  KennVoiceLight.kt       — 43-bar voice light + the spoken line, over the pages while speaking (MainActivity)
 update/
   UpdateManager.kt        — In-app update orchestrator: check → download → install via GitHub Releases API
   UpdateChecker.kt        — GitHub Releases API client (#364): Stable asks for the release marked Latest first and pages

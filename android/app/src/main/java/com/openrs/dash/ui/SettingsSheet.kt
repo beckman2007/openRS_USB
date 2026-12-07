@@ -384,6 +384,22 @@ fun SettingsDialog(
         },
         NavSection(
             SettingsCategory.DISPLAY,
+            "KENN",
+            listOf("kenn", "voice", "speech", "talk", "assistant", "announce"),
+        ) {
+            SettingsSection("KENN") {
+                var kennOn by remember { mutableStateOf(com.openrs.dash.kenn.Kenn.enabled(ctx)) }
+                SettingsSwitchRow(
+                    label = "KENN voice",
+                    help = "KENN speaks warm-ups, warnings, tire pressure, boost records and a few surprises, using the " +
+                        "phone's own text-to-speech. Warnings always speak; the rest waits while you are driving hard.",
+                    checked = kennOn,
+                    onCheckedChange = { kennOn = it; com.openrs.dash.kenn.Kenn.setEnabled(ctx, it); if (it) com.openrs.dash.kenn.Kenn.sayHello() },
+                )
+            }
+        },
+        NavSection(
+            SettingsCategory.DISPLAY,
             "VISUAL POLISH",
             listOf("polish", "quiet", "pill", "tab", "identity", "gear", "tint", "nav"),
         ) {
