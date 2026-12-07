@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    /** How long before START counts as "before": long enough to hold slow messages (some send every 1–2 s). */
+    private val BASELINE_MS = 5_000L
+
     private var link: StnLink? = null
     private var session by mutableStateOf<Session?>(null)
     private var status by mutableStateOf("Plug in the OBDLink, ignition on, then tap CONNECT.")
@@ -175,18 +178,18 @@ class MainActivity : ComponentActivity() {
             when (phase) {
                 "ready" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
-                        // The 3 s before START are this step's "before"; everything from START to DONE is "during"
+                        // The 5 s before START are this step's "before"; everything from START to DONE is "during"
                         startedAt = s.nowMs(); phase = "acting"
                     }) { Text("START, then do it") }
                     OutlinedButton(onClick = { index++ }) { Text("SKIP") }
                 }
                 "acting" -> {
-                    Text("Do it now, then tap DONE once it has happened.", color = Color(0xFFFFB300))
+                    Text("Wait 5 s before START with hands off. Then do it, and tap DONE once it has happened.", color = Color(0xFFFFB300))
                     Button(onClick = {
                         val end = s.nowMs()
-                        val before = s.window((startedAt - 3_000).coerceAtLeast(0), startedAt)
+                        val before = s.window((startedAt - BASELINE_MS).coerceAtLeast(0), startedAt)
                         val during = s.window(startedAt, end)
-                        last = Analyzer.analyze(before, during, s.noisy)
+                        last = Analyzer.analyzeAll(before, during, s.noisy)
                         s.results.removeAll { it.first == step.title }
                         s.results += step.title to last
                         phase = "done"

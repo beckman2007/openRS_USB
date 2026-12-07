@@ -45,6 +45,17 @@ class AnalyzerTest {
     }
 
     @Test
+    fun `a change in bits that drift during calibration is still listed, marked weaker`() {
+        val calib = (0L until 40).map { f(it * 100, 0x3D0, (it.toInt() % 3)) }        // byte 0 bits 0-1 drift
+        val noisy = Analyzer.noisyBits(calib)
+        val before = (0L until 20).map { f(it * 100, 0x3D0, 0x01) }
+        val during = (20L until 40).map { f(it * 100, 0x3D0, 0x00) }                    // "climate off" clears bit 0
+        assertTrue(Analyzer.analyze(before, during, noisy).isEmpty())
+        val all = Analyzer.analyzeAll(before, during, noisy)
+        assertEquals(1, all.size); assertTrue(all[0].alsoMovesAlone); assertEquals(0x3D0, all[0].id)
+    }
+
+    @Test
     fun `STN lines parse and junk does not`() {
         val (id, data) = Analyzer.parseStnLine("3B3 01 02 AA")!!
         assertEquals(0x3B3, id); assertArrayEquals(byteArrayOf(1, 2, 0xAA.toByte()), data)

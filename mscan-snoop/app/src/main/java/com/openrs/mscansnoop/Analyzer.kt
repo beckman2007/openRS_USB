@@ -16,10 +16,13 @@ data class Candidate(
     val after: Int,
     val share: Double,
     val newId: Boolean = false,
+    /** These bits also changed during calibration, so they may move on their own: a weaker lead. */
+    val alsoMovesAlone: Boolean = false,
 ) {
     fun label(): String = if (newId) "0x%03X  new message (not sent before the action)".format(id)
     else "0x%03X  byte %d  %02X → %02X  bits %s  (%d%%)".format(
-        id, byte, before, after, bitList(changedBits), (share * 100).toInt())
+        id, byte, before, after, bitList(changedBits), (share * 100).toInt()) +
+        if (alsoMovesAlone) "  · also moves on its own" else ""
 
     companion object {
         fun bitList(mask: Int) = (7 downTo 0).filter { mask shr it and 1 == 1 }.joinToString(",")
@@ -110,6 +113,20 @@ object Analyzer {
             .thenBy { Integer.bitCount(it.changedBits) }
             .thenByDescending { it.share }
             .thenBy { it.id })
+    }
+
+    /**
+     * [analyze] with the calibration filter, then again without it: changes hidden by the filter are added after the
+     * clean ones, marked [Candidate.alsoMovesAlone], so a control whose bits also drift (AUTO climate, a fan that ramps
+     * itself) still shows up.
+     */
+    fun analyzeAll(baseline: List<Frame>, action: List<Frame>, noisy: Map<Int, Int>): List<Candidate> {
+        val clean = analyze(baseline, action, noisy)
+        val seen = clean.map { (it.id shl 3) or it.byte }.toHashSet()
+        val extra = analyze(baseline, action, emptyMap())
+            .filter { !it.newId && ((it.id shl 3) or it.byte) !in seen }
+            .map { it.copy(alsoMovesAlone = true) }
+        return clean + extra
     }
 
     /** candump log line: `(12.345678) can0 3B3#0102AABB`, the format SavvyCAN and python-can read. */
