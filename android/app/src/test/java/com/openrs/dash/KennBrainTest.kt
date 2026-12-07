@@ -78,7 +78,7 @@ class KennBrainTest {
     }
 
     @Test
-    fun `drift mode is the exciting one; the first mode reading says nothing`() {
+    fun `drift mode is the exciting one, and the first mode reading says nothing`() {
         val b = brain(); b.step(input(0))
         assertTrue(b.step(input(100) { copy(driveMode = DriveMode.NORMAL) }).isEmpty())
         assertEquals("Now we're talking.", b.step(input(200) { copy(driveMode = DriveMode.DRIFT) }).single().text)
