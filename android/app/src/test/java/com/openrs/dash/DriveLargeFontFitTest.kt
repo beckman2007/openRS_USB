@@ -152,7 +152,7 @@ class DriveLargeFontFitTest {
                 .map { tab -> tab.boundsInRoot to nodes(tab).drop(1).firstNotNullOfOrNull { shown(it) } } to d
         }
         val case = "$qualifiers font $fontScale"
-        if (tabs.size != 5) return listOf("$case: ${tabs.size} tabs")
+        if (tabs.size != 6) return listOf("$case: ${tabs.size} tabs")   // 6: KENN (fork)
         val out = mutableListOf<String>()
         for ((b, label) in tabs) {
             if (label == null) { out += "$case: tab without a label"; continue }
