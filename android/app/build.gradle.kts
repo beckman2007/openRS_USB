@@ -111,6 +111,14 @@ android {
     }
 
     signingConfigs {
+        // Fork: one fixed debug key, so every CI build updates the last one in place and a Google Maps key can be
+        // restricted to this app's SHA-1. A debug key signs nothing that matters; the standard debug passwords.
+        create("forkDebug") {
+            storeFile     = file("fork-debug.keystore")
+            storePassword = "android"
+            keyAlias      = "androiddebugkey"
+            keyPassword   = "android"
+        }
         create("release") {
             val sf = keystoreProps["storeFile"] as? String
             if (sf != null) {
@@ -139,6 +147,7 @@ android {
 
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("forkDebug")
             applicationIdSuffix = ".debug"
             isDebuggable = true
             // Local iterations: the target release + source revision (+ ".dirty" with uncommitted changes) — never a

@@ -31,6 +31,10 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
+        env:
+          # Fork: the map and weather keys, when set as repository secrets (empty otherwise: no map, no weather)
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
 
       # Fork (OBDLink EX): the APK is uploaded as soon as it is built, so a failing test later in the job doesn't hold it back
       - name: Upload debug APK
